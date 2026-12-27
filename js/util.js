@@ -18,18 +18,18 @@ const C = {
   LAPS: 3,
   RACERS: 8,
   CAR_WORLD_W: 500,
+  NITRO_MAX: 3,
+  NITRO_RECHARGE: [30, 27, 24, 21, 18, 15, 15, 15],   // segundos sin chocar para recuperar un nitro, del 1.º al 8.º lugar
 };
 C.MAX_SPEED = C.SEGMENT_LENGTH / C.STEP;               // 12000 unidades/s
 C.CAMERA_DEPTH = 1 / Math.tan((C.FOV / 2) * Math.PI / 180);
 C.PLAYER_Z = C.CAMERA_HEIGHT * C.CAMERA_DEPTH;         // distancia cámara -> auto
-C.CAR_W = C.CAR_WORLD_W / C.ROAD_WIDTH;                // ancho del auto en unidades de pista
 C.CAR_LEN = C.SEGMENT_LENGTH * 1.1;
 
 const Util = {
   limit(v, min, max) { return Math.max(min, Math.min(v, max)); },
   interpolate(a, b, p) { return a + (b - a) * p; },
   easeIn(a, b, p) { return a + (b - a) * Math.pow(p, 2); },
-  easeOut(a, b, p) { return a + (b - a) * (1 - Math.pow(1 - p, 2)); },
   easeInOut(a, b, p) { return a + (b - a) * ((-Math.cos(p * Math.PI) / 2) + 0.5); },
   percentRemaining(n, total) { return (n % total) / total; },
   mod(v, m) { return ((v % m) + m) % m; },
@@ -81,5 +81,4 @@ const Util = {
     const cs = Math.floor((t * 100) % 100);
     return m + "'" + String(s).padStart(2, '0') + '"' + String(cs).padStart(2, '0');
   },
-  ordinal(n) { return n + '°'; },
 };

@@ -1,3 +1,9 @@
+@font-face {
+  font-family: 'Press Start 2P';
+  src: url('../fonts/PressStart2P-Regular.ttf') format('truetype');
+  font-display: swap;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body {
@@ -79,7 +85,7 @@ h2 { font-size: 3.4cqw; color: #ffd23a; text-shadow: 0.35cqw 0.35cqw 0 #000; }
 
 .diff-opt { display: flex; justify-content: space-between; align-items: center; gap: 2cqw; text-align: left; }
 .diff-opt small { font-size: 1.1cqw; color: #bbb; }
-.opt.sel .diff-opt small, .diff-opt.sel small { color: #ffe9a0; }
+.diff-opt.sel small { color: #ffe9a0; }
 
 .cards { display: flex; gap: 1.6cqw; }
 .card {
@@ -93,11 +99,11 @@ h2 { font-size: 3.4cqw; color: #ffd23a; text-shadow: 0.35cqw 0.35cqw 0 #000; }
 .card canvas { width: 100%; image-rendering: pixelated; background: rgba(0,0,0,0.35); }
 .card .name { font-size: 1.8cqw; }
 .card .desc { font-size: 1cqw; color: #9fe8ff; min-height: 1.2cqw; }
-#track-cards { gap: 1.1cqw; }
-#track-cards .card { width: 14.2cqw; padding: 1.4cqh 0.6cqw; gap: 0.9cqh; }
-#track-cards .card .name { font-size: 1.25cqw; line-height: 1.4; text-align: center; }
+#track-cards { gap: 1cqw; }
+#track-cards .card { width: 12.3cqw; padding: 1.4cqh 0.6cqw; gap: 0.9cqh; }
+#track-cards .card .name { font-size: 1.15cqw; line-height: 1.4; text-align: center; }
 #track-cards .card .desc { font-size: 0.8cqw; line-height: 1.5; text-align: center; }
-.card .tag { font-size: 0.8cqw; color: #ffd23a; }
+.card .tag { font-size: 0.8cqw; line-height: 1.5; text-align: center; color: #ffd23a; }
 .opt.sel .tag { color: #fff; }
 .card .badge { font-size: 0.95cqw; color: #3ce03c; min-height: 1.1cqw; }
 .opt.sel .desc { color: #fff; }

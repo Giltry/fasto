@@ -5,11 +5,10 @@
 // ---------------------------------------------------------------------------
 const THEMES = {
   coast: {
-    label: 'COSTA',
     sky: ['#2f6fd6', '#a8dcff'],
     fog: '#a8dcff',
     sun: { x: 900, y: 50, r: 16, color: '#fff7c0' },
-    clouds: 'rgba(255,255,255,0.85)',
+    clouds: ['#b4d4f2', '#e2f0fd', '#ffffff'],
     ground: '#3c9c3c',
     colors: {
       light: { road: '#707070', grass: '#46b046', rumble: '#ffffff', lane: '#f0f0f0' },
@@ -21,7 +20,6 @@ const THEMES = {
     dust: '#8a6a3a',
   },
   desert: {
-    label: 'DESIERTO',
     sky: ['#e8743b', '#ffd28a'],
     fog: '#ffd28a',
     sun: { x: 300, y: 95, r: 26, color: '#ff9a3a' },
@@ -36,7 +34,6 @@ const THEMES = {
     dust: '#c89a55',
   },
   city: {
-    label: 'CIUDAD',
     sky: ['#0b0b2a', '#3a1d5c'],
     fog: '#3a1d5c',
     sun: { x: 700, y: 45, r: 12, color: '#f4f0d8' },
@@ -53,11 +50,10 @@ const THEMES = {
     dust: '#555566',
   },
   snow: {
-    label: 'NIEVE',
     sky: ['#6a8fc7', '#dfeaf5'],
     fog: '#dfeaf5',
     sun: { x: 1100, y: 40, r: 14, color: '#ffffff' },
-    clouds: 'rgba(240,244,250,0.8)',
+    clouds: ['#a4bad8', '#d4e0f0', '#f6faff'],
     ground: '#e2e9f0',
     colors: {
       light: { road: '#8a8f98', grass: '#f2f6fa', rumble: '#ffffff', lane: '#ffffff' },
@@ -67,6 +63,21 @@ const THEMES = {
     density: 0.14,
     obstacles: { slow: 'cone', slip: 'ice', stop: 'boulder_snow', mud: 'snowpile' },
     dust: '#ffffff',
+  },
+  meadow: {
+    sky: ['#4a9be8', '#e4f4ff'],
+    fog: '#e4f4ff',
+    sun: { x: 500, y: 45, r: 18, color: '#fff3a0' },
+    clouds: ['#bcd8f2', '#e6f2fd', '#ffffff'],
+    ground: '#7cbf3f',
+    colors: {
+      light: { road: '#74706c', grass: '#8ccc4a', rumble: '#ffffff', lane: '#f0f0f0' },
+      dark:  { road: '#6c6864', grass: '#7cbf3f', rumble: '#e07818' },
+    },
+    scenery: [['flowers', 6], ['hay', 3], ['tree', 3], ['bush', 2]],
+    density: 0.12,
+    obstacles: { slow: 'cone', slip: 'oil', stop: 'boulder', mud: 'mud' },
+    dust: '#8a7a3a',
   },
 };
 
@@ -111,6 +122,26 @@ const TRACKS = [
       ['c', 140, 5, 0], ['s', 120, 0], ['c', 100, 4, 20], ['s', 80, -20],
     ],
   },
+  // Una sola vuelta, tan larga como las dos autopistas juntas (7550 segmentos con la recta final)
+  {
+    id: 'coloso', name: 'EL COLOSO', theme: 'meadow', desc: 'Ciudad, pradera y playa', laps: 1,
+    // tramos en segmentos: ciudad, pradera y playa ocupan más o menos un tercio cada una
+    towns: [[530, 2780]],
+    zones: [{ from: 4750, to: 7250, theme: 'coast' }],
+    def: [
+      ['s', 200, 0], ['c', 100, 3, 20], ['c', 100, -3, -20], ['s', 130, 0],
+      // ciudad: tres calles paralelas unidas por dos vueltas en U (curva > 6: hay que frenar)
+      ['s', 275, 25], ['s', 275, -25], ['c', 250, 6.4, 0], ['s', 550, 0], ['c', 250, -6.4, 0],
+      ['s', 275, 25], ['s', 275, -25], ['c', 200, 4, 0],
+      // pradera
+      ['s', 300, 35], ['c', 130, -3, 0], ['c', 130, 3, 0], ['s', 296, -35], ['c', 90, 3, 0], ['c', 90, -3, 0], ['s', 180, 0],
+      ['c', 200, 4, 0], ['s', 250, 40], ['c', 120, -3, 0], ['c', 120, 3, 0], ['s', 220, -40],
+      // playa
+      ['c', 120, 3, 0], ['c', 120, -3, 0], ['s', 250, 0], ['c', 200, 4, 0],
+      ['s', 350, 50], ['c', 140, -3, 0], ['c', 140, 3, 0], ['s', 284, -50], ['c', 140, 3, 0], ['c', 140, -3, 0], ['s', 340, 0],
+      ['c', 200, 4, 0],
+    ],
+  },
   // Autopistas: trazado lineal (de A a B), 4 carriles y tráfico civil
   {
     id: 'autopista', name: 'AUTOPISTA NEON', theme: 'city', desc: 'Autopista nocturna con trafico',
@@ -139,6 +170,7 @@ const TRACKS = [
 function buildTrack(t) {
   const SL = C.SEGMENT_LENGTH;
   const segments = [];
+  const themeAt = n => ((t.zones || []).find(z => n >= z.from && n < z.to) || t).theme;
   const lastY = () => segments.length ? segments[segments.length - 1].p2.world.y : 0;
 
   function addSegment(curve, y) {
@@ -147,7 +179,7 @@ function buildTrack(t) {
       index: n,
       p1: { world: { y: lastY(), z: n * SL }, camera: {}, screen: {} },
       p2: { world: { y: y, z: (n + 1) * SL }, camera: {}, screen: {} },
-      curve: curve,
+      curve: curve, theme: themeAt(n),
       sprites: [], obstacles: [], cars: [],
       dark: Math.floor(n / C.RUMBLE_LENGTH) % 2 === 1,
       clip: 0,
@@ -181,8 +213,8 @@ function buildTrack(t) {
   const track = {
     id: t.id, name: t.name, theme: t.theme, desc: t.desc,
     segments, length: segments.length * SL,
-    linear: !!t.linear, lanes: t.lanes || C.LANES, roadWidth: t.roadWidth || C.ROAD_WIDTH,
-    traffic: t.traffic || 0, obstScale: t.obstScale || 1,
+    linear: !!t.linear, laps: t.linear ? 1 : t.laps || C.LAPS, lanes: t.lanes || C.LANES, roadWidth: t.roadWidth || C.ROAD_WIDTH,
+    traffic: t.traffic || 0, towns: t.towns || [], obstScale: t.obstScale || 1,
     startSeg, finishSeg, startZ: startSeg * SL, finishZ: finishSeg * SL,
   };
   computeMap(track);
@@ -219,9 +251,9 @@ function computeMap(track) {
 
 function decorate(track) {
   const segs = track.segments, N = segs.length;
-  const theme = THEMES[track.theme];
   const rng = Util.rng(Util.hash('deco:' + track.id));
-  const add = (i, spr, offset) => segs[Util.mod(i, N)].sprites.push({ img: spr.img, w: spr.w, coll: spr.coll, offset });
+  const rwk = C.ROAD_WIDTH / track.roadWidth;   // escala de offsets y choques en pistas anchas
+  const add = (i, spr, offset) => segs[Util.mod(i, N)].sprites.push({ img: spr.img, w: spr.w, coll: spr.coll * rwk, offset });
   const pick = list => {
     const tot = list.reduce((s, e) => s + e[1], 0);
     let r = rng() * tot;
@@ -230,12 +262,13 @@ function decorate(track) {
   };
 
   if (track.linear) {
-    add(track.startSeg + 1, Sprites.scenery('banner', rng), 0);
-    add(track.finishSeg + 1, Sprites.scenery('banner', rng), 0);
+    for (const i of [track.startSeg, track.finishSeg]) {
+      const b = Sprites.scenery('banner', rng);
+      add(i + 1, { ...b, w: b.w / rwk }, 0);   // el arco abarca todo el ancho
+    }
   } else {
     add(1, Sprites.scenery('banner', rng), 0);
   }
-  const rwk = C.ROAD_WIDTH / track.roadWidth;   // escala de offsets en pistas anchas
 
   // Señales de curva (chevrones) en el exterior de las curvas fuertes
   let lastSign = -100;
@@ -249,16 +282,22 @@ function decorate(track) {
     }
   }
 
-  if (track.theme === 'city') {
-    for (let i = 8; i < N - 2; i += 6) {
+  const addCity = (from, to, kind) => {
+    for (let i = from; i < to; i += 6) {
       for (const side of [-1, 1]) {
-        const b = Sprites.scenery('building', rng);
+        const b = Sprites.scenery(kind, rng);
         add(i + Math.floor(rng() * 3), b, side * (1.6 + rwk * 0.4 + b.w / track.roadWidth / 2 + rng() * 0.6));
       }
     }
-    for (let i = 4; i < N; i += 16) { add(i, Sprites.scenery('lamp', rng), -1.12); add(i + 8, Sprites.scenery('lamp', rng), 1.12); }
+    for (let i = from - 4; i < to; i += 16) { add(i, Sprites.scenery('lamp', rng), -1.12); add(i + 8, Sprites.scenery('lamp', rng), 1.12); }
+  };
+  if (track.theme === 'city') {
+    addCity(8, N - 2, 'building');
   } else {
+    for (const [from, to] of track.towns) addCity(from, to, 'building_day');
     for (let i = 6; i < N - 2; i++) {
+      const theme = THEMES[segs[i].theme];
+      if (track.towns.some(([from, to]) => i >= from && i < to)) continue;
       for (const side of [-1, 1]) {
         if (rng() < theme.density) {
           const kind = pick(theme.scenery);
@@ -278,6 +317,7 @@ function decorate(track) {
 function placeObstacles(track, density, rng) {
   const segs = track.segments, N = segs.length;
   const theme = THEMES[track.theme];
+  const rwk = C.ROAD_WIDTH / track.roadWidth;
   for (const s of segs) s.obstacles.length = 0;
   if (density <= 0) return;
   let id = 0;
@@ -293,7 +333,7 @@ function placeObstacles(track, density, rng) {
     const off = rng() * 1.4 - 0.7;
     const gid = id;
     const make = (seg, offset) => segs[seg].obstacles.push({
-      id: id++, gid, type, kind, img: spr.img, w: spr.w, coll: spr.coll, offset, hiddenUntil: 0,
+      id: id++, gid, type, kind, img: spr.img, w: spr.w, coll: spr.coll * rwk, offset, hiddenUntil: 0,
     });
     if (type === 'slow') {
       const n = 2 + Math.floor(rng() * 2);

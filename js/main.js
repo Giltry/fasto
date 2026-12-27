@@ -10,7 +10,7 @@
   // ----- Progreso guardado (desbloqueo de LEYENDA) -----
   const Save = {
     key: 'fasto_save_v1',
-    data: { hardTracks: [], legend: false },
+    data: { hardTracks: [], legend: false, colors: {} },
     load() {
       try {
         const d = JSON.parse(localStorage.getItem(this.key));
@@ -22,6 +22,10 @@
     },
   };
   Save.load();
+  for (const car of CARS) {
+    const color = (Save.data.colors || {})[car.id];
+    if (AI_COLORS.includes(color)) car.color = color;
+  }
 
   const sel = { car: 0, diff: 0, track: 0 };
   let mode = 'menu';        // menu | race | results
@@ -90,6 +94,17 @@
     UI.hideAll();
   }
 
+  // Cambia el color del auto señalado con el ratón o el teclado
+  function nextColor() {
+    const i = UI.index, car = CARS[i];
+    car.color = AI_COLORS[(AI_COLORS.indexOf(car.color) + 1) % AI_COLORS.length];
+    Save.data.colors = Object.assign({}, Save.data.colors, { [car.id]: car.color });
+    Save.store();
+    Sound.move();
+    UI.buildCars();
+    UI.show('scr-car', i);
+  }
+
   UI.buildCars();
   UI.init({
     onAction(screen, action, el) {
@@ -141,6 +156,7 @@
     }
     if (mode === 'race' && paused && e.code === 'KeyP') { resume(); e.preventDefault(); return; }
     if (e.repeat && (e.code === 'Enter' || e.code === 'Space')) return;
+    if (e.code === 'KeyX' && UI.current === 'scr-car') { if (!e.repeat) nextColor(); return; }
     if (UI.key(e)) e.preventDefault();
   });
   window.addEventListener('keyup', e => {

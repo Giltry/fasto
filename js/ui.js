@@ -23,12 +23,14 @@ const UI = {
         this.highlight();
         this.activate();
       });
-      sc.addEventListener('mousemove', e => {
+      const point = e => {
         const opt = e.target.closest('.opt');
         if (!opt) return;
         const i = this.items.indexOf(opt);
         if (i >= 0 && i !== this.index) { this.index = i; this.highlight(); }
-      });
+      };
+      sc.addEventListener('mousemove', point);
+      sc.addEventListener('focusin', point);   // navegación con Tab
     });
   },
 
@@ -155,7 +157,7 @@ const UI = {
       const done = save.hardTracks.includes(t.id);
       b.insertAdjacentHTML('beforeend', `
         <div class="name">${t.name}</div>
-        <div class="tag">${t.linear ? 'AUTOPISTA · 1 TRAMO' : 'CIRCUITO · 3 VUELTAS'}</div>
+        <div class="tag">${t.linear ? 'AUTOPISTA · 1 TRAMO' : `CIRCUITO · ${t.laps} VUELTA${t.laps > 1 ? 'S' : ''}`}</div>
         <div class="desc">${t.desc.toUpperCase()}</div>
         <div class="badge">${done ? '★ COMPLETADO EN DIFICIL' : ''}</div>`);
       box.appendChild(b);
@@ -165,7 +167,7 @@ const UI = {
   buildResults(r, unlockMsg) {
     const pos = r.playerPos;
     this.el('res-title').textContent = pos === 1 ? '¡VICTORIA!' : pos <= 3 ? `¡PODIO! ${pos}° LUGAR` : `${pos}° LUGAR`;
-    const extra = r.track.linear ? `TIEMPO ${Util.formatTime(r.time)}` : `MEJOR VUELTA ${Util.formatTime(r.bestLap)}`;
+    const extra = r.track.laps === 1 ? `TIEMPO ${Util.formatTime(r.time)}` : `MEJOR VUELTA ${Util.formatTime(r.bestLap)}`;
     this.el('res-unlock').textContent = unlockMsg || `${r.track.name} · ${DIFFICULTIES[r.difficulty].name} · ${extra}`;
     const rows = r.standings.map((s, i) => `
       <tr class="${s.isPlayer ? 'me' : ''}">

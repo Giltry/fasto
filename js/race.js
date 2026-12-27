@@ -31,23 +31,26 @@ const FONT = '"Press Start 2P", monospace';
 class Race {
   constructor(opts) {
     const track = this.track = opts.track;
-    this.theme = THEMES[track.theme];
-    this.bg = Sprites.background(track.theme);
     this.segments = track.segments;
+    for (const id of new Set(this.segments.map(s => s.theme))) Sprites.background(id);   // listos antes de correr
+    this.themeId = null;
+    this.prevBg = null;
+    this.bgTime = 0;
     this.N = this.segments.length;
     this.length = track.length;
     this.demo = !!opts.demo;
     this.diffIndex = opts.difficulty || 0;
     this.diff = DIFFICULTIES[this.diffIndex];
     this.onFinish = opts.onFinish || null;
-    this.xLimit = track.theme === 'city' ? 1.8 : 2.5;
+    this.xLimit = track.theme === 'city' || track.towns.length ? 1.8 : 2.5;   // no llegar a los edificios
     this.RW = track.roadWidth;                    // medio ancho de la carretera
     this.CW = C.CAR_WORLD_W / this.RW;            // ancho de un auto en unidades de carril
     this.lanes = track.lanes;
     this.linear = track.linear;
     this.startZ = track.startZ;
-    this.raceDist = this.linear ? track.finishZ - track.startZ : C.LAPS * this.length;
-    this.scaleLen = this.linear ? this.raceDist / 3 : this.length;
+    this.laps = track.laps;
+    this.raceDist = this.linear ? track.finishZ - track.startZ : this.laps * this.length;
+    this.scaleLen = this.raceDist / 3;
     this.endZ = this.length - 330 * C.SEGMENT_LENGTH;   // fin físico de las pistas lineales
     this.time = 0;
     this.state = this.demo ? 'racing' : 'countdown';
@@ -78,10 +81,10 @@ class Race {
         id: i, name: isPlayer ? 'TU' : names[i % names.length], spec, color, isPlayer,
         sprites: Sprites.car(spec.id, color),
         x, travel, z: Util.mod(travel + this.startZ, this.length), speed: 0,
-        lapsDone: 0, lapStart: 0, bestLap: null, lastLap: null,
+        lapsDone: 0, lapStart: 0, bestLap: null,
         finished: false, finishTime: 0, pos: i + 1,
         steer: 0, slip: 0, slipDir: 0, stun: 0, spin: 0, mud: 0, hitCd: 0, bumpCd: 0, shake: 0,
-        nitros: isPlayer ? 3 : 2, nitroTime: 0, nitroHeld: false, braking: false, offroad: false,
+        nitros: C.NITRO_MAX, nitroCharge: 0, nitroTime: 0, nitroHeld: false, braking: false, offroad: false,
         lane: x, laneTimer: 2 + Math.random() * 4, aiFactor: 0.93 + Math.random() * 0.07,
         react: 0.05 + Math.random() * 0.5 * (1 - this.diff.skill),
         decisions: {}, segIndex: -1,
@@ -148,11 +151,12 @@ class Race {
   updateTraffic(dt) {
     const SL = C.SEGMENT_LENGTH, MAX = C.MAX_SPEED;
     let removed = false;
+    const ahead = this.cars.concat(this.traffic);
     for (const t of this.traffic) {
       let target = t.baseSpeed;
-      for (const c of this.cars) {
+      for (const c of ahead) {
         const dz = c.z - t.z;
-        if (dz > 0 && dz < (t.len + C.CAR_LEN) / 2 + SL * 2 && Math.abs(c.x - t.x) < (t.w + this.CW) / 2) target = Math.min(target, c.speed * 0.9);
+        if (dz > 0 && dz < (t.len + (c.len || C.CAR_LEN)) / 2 + SL * 2 && Math.abs(c.x - t.x) < (t.w + (c.w || this.CW)) / 2) target = Math.min(target, c.speed * 0.9);
       }
       t.braking = target < t.speed - 50;
       t.speed = target > t.speed ? Math.min(target, t.speed + MAX * 0.15 * dt) : Math.max(target, t.speed - MAX * 0.8 * dt);
@@ -252,7 +256,7 @@ class Race {
       car.x += steer * dt * 2.6 * spec.handling * Math.min(1, sp * 2.2);
       car.x -= dt * 2 * sp * sp * seg.curve * 0.25 / spec.grip;   // fuerza centrífuga
       car.steer = car.slip > 0 ? car.slipDir : steer;
-      if (car.nitroTime > 0) car.speed += MAX * 0.7 * dt;
+      if (car.nitroTime > 0 && car.speed < top) car.speed += MAX * 0.7 * dt;
       if (input.up) car.speed += MAX / 4.5 * spec.accel * Math.max(0.3, 1.25 - car.speed / top) * dt;
       else if (input.down) { car.speed -= MAX * 1.1 * dt; car.braking = true; }
       else car.speed -= MAX / 5 * dt;
@@ -287,13 +291,16 @@ class Race {
     let maxCurve = 0;
     for (let i = 1; i <= 14; i++) maxCurve = Math.max(maxCurve, Math.abs(this.segments[(segIdx + i) % N].curve));
     top *= 1 - (maxCurve / 6) * (0.2 - 0.14 * d.skill);
+    // En vueltas en U frenan a la velocidad que aguanta su auto, igual que el jugador
+    const uTurn = maxCurve > 6 ? MAX * Math.sqrt(2.6 * spec.handling * spec.grip / (0.5 * maxCurve)) : Infinity;
 
     if (!car.isPlayer && car.nitros > 0 && car.nitroTime <= 0 && maxCurve < 1 && this.time > 6 &&
-        Math.random() < dt * 0.06 * d.skill) {
-      car.nitros--; car.nitroTime = 2.2;
+        Math.random() < dt * 0.25 * d.skill) {
+      car.nitros--; car.nitroTime = 2.5;
     }
-    if (car.nitroTime > 0) { car.nitroTime -= dt; top *= 1.2; }
+    if (car.nitroTime > 0) { car.nitroTime -= dt; top *= 1.28; }
     if (car.mud > 0) top = Math.min(top, MAX * 0.45);
+    top = Math.min(top, uTurn);
 
     // --- dirección objetivo ---
     car.laneTimer -= dt;
@@ -366,6 +373,7 @@ class Race {
       steer = Math.abs(dx) > 0.03 ? Math.sign(dx) : 0;
       if (car.slip > 0) { car.x += car.slipDir * dt * 1.2 * sp; steer = car.slipDir; }
       if (this.time >= car.react) {
+        if (car.nitroTime > 0 && car.speed < top) car.speed = Math.min(top, car.speed + MAX * 0.7 * dt);
         if (car.speed < top) car.speed = Math.min(top, car.speed + MAX / 4.5 * spec.accel * Math.max(0.3, 1.25 - car.speed / top) * dt);
         else {
           car.braking = car.speed > top * 1.03;
@@ -389,6 +397,14 @@ class Race {
     car.slip = Math.max(0, car.slip - dt);
     car.mud = Math.max(0, car.mud - dt);
     car.shake = Math.max(0, car.shake - dt);
+    if (car.nitros < C.NITRO_MAX) {
+      car.nitroCharge += dt / C.NITRO_RECHARGE[car.pos - 1];   // de 0 a 1
+      if (car.nitroCharge >= 1) {
+        car.nitros++;
+        car.nitroCharge = 0;
+        if (car.isPlayer && !car.finished) Sound.select();
+      }
+    }
   }
 
   checkHazards(car, prevTravel) {
@@ -410,6 +426,7 @@ class Race {
 
   hitObstacle(car, ob) {
     const isP = car.isPlayer && !this.demo;
+    car.nitroCharge = 0;   // cualquier choque u obstáculo reinicia la recarga
     const k = car.isPlayer ? 1 : this.diff.recover;   // los rivales expertos se reponen antes
     switch (ob.type) {
       case 'mud':
@@ -450,6 +467,7 @@ class Race {
   }
 
   hitScenery(car, s) {
+    car.nitroCharge = 0;
     car.speed *= 0.25;
     car.x -= Math.sign(car.x) * 0.18;
     car.hitCd = 0.6;
@@ -486,6 +504,7 @@ class Race {
           back.travel -= (C.CAR_LEN - ad);
           a.x -= s * 0.03; b.x += s * 0.03;
         }
+        a.nitroCharge = b.nitroCharge = 0;
         const p = a.isPlayer ? a : b.isPlayer ? b : null;
         if (p && !this.demo) {
           p.shake = Math.max(p.shake, 0.25);
@@ -523,6 +542,7 @@ class Race {
           t.travel -= (lenSum + dz);
           t.z = this.zOf(t);
         }
+        c.nitroCharge = 0;
         if (c.isPlayer && !this.demo) {
           c.shake = Math.max(c.shake, hard ? 0.5 : 0.25);
           if (c.bumpCd <= 0) { if (hard) Sound.crash(); else Sound.bump(); c.bumpCd = 0.4; }
@@ -537,14 +557,13 @@ class Race {
       if (car.travel < this.raceDist) return;
       car.bestLap = this.time;
     }
-    const laps = this.linear ? C.LAPS : (car.travel >= 0 ? Math.floor(car.travel / this.length) : 0);
+    const laps = this.linear ? this.laps : (car.travel >= 0 ? Math.floor(car.travel / this.length) : 0);
     if (laps <= car.lapsDone) return;
     const lapTime = this.time - car.lapStart;
     car.lapsDone = laps;
-    car.lastLap = lapTime;
     car.lapStart = this.time;
     if (!car.bestLap || lapTime < car.bestLap) car.bestLap = lapTime;
-    if (car.lapsDone >= C.LAPS) {
+    if (car.lapsDone >= this.laps) {
       car.finished = true;
       car.finishTime = this.time;
       if (car.isPlayer) {
@@ -555,7 +574,7 @@ class Race {
       }
     } else if (car.isPlayer) {
       Sound.lap();
-      this.message(car.lapsDone === C.LAPS - 1 ? '¡ULTIMA VUELTA!' : 'VUELTA ' + (car.lapsDone + 1), 2);
+      this.message(car.lapsDone === this.laps - 1 ? '¡ULTIMA VUELTA!' : 'VUELTA ' + (car.lapsDone + 1), 2);
     }
   }
 
@@ -641,7 +660,18 @@ class Race {
     if (focus.shake > 0 && focus.speed > 300) {
       ctx.translate(Math.round((Math.random() - 0.5) * 3), Math.round((Math.random() - 0.5) * 2));
     }
-    this.renderBackground(ctx, heading, playerY);
+    if (playerSeg.theme !== this.themeId) {
+      this.prevBg = this.bg;
+      this.themeId = playerSeg.theme;
+      this.theme = THEMES[this.themeId];
+      this.bg = Sprites.background(this.themeId);
+      this.bgTime = this.time;
+    }
+    const fade = this.prevBg ? Util.limit((this.time - this.bgTime) / 1.5, 0, 1) : 1;
+    if (fade < 1) this.renderBackground(ctx, this.prevBg, heading, playerY);
+    ctx.globalAlpha = fade;
+    this.renderBackground(ctx, this.bg, heading, playerY);
+    ctx.globalAlpha = 1;
 
     // --- carretera (de cerca a lejos) ---
     let maxy = H, x = 0, dx = -(baseSeg.curve * basePercent);
@@ -699,8 +729,8 @@ class Race {
     if (this.showHUD) this.renderHUD(ctx);
   }
 
-  renderBackground(ctx, heading, playerY) {
-    const bg = this.bg, W = C.W, H = C.H;
+  renderBackground(ctx, bg, heading, playerY) {
+    const W = C.W, H = C.H;
     const off = heading / (Math.PI * 2);
     const ys = Util.limit(playerY * 0.0015, -18, 18);
     const horizon = H / 2;
@@ -724,7 +754,7 @@ class Race {
 
   renderSegment(ctx, seg, maxy) {
     const W = C.W;
-    const col = seg.dark ? this.theme.colors.dark : this.theme.colors.light;
+    const theme = THEMES[seg.theme], col = seg.dark ? theme.colors.dark : theme.colors.light;
     let x1 = seg.p1.screen.x, y1 = seg.p1.screen.y, w1 = seg.p1.screen.w;
     const x2 = seg.p2.screen.x, y2 = seg.p2.screen.y, w2 = seg.p2.screen.w;
     if (y1 > maxy) {
@@ -767,7 +797,7 @@ class Race {
     }
     if (seg.fog < 1) {
       ctx.globalAlpha = 1 - seg.fog;
-      ctx.fillStyle = this.theme.fog;
+      ctx.fillStyle = theme.fog;
       ctx.fillRect(0, y2, W, yb - y2);
       ctx.globalAlpha = 1;
     }
@@ -811,14 +841,14 @@ class Race {
     const k = destW / img.width;
     if (car.braking) {
       ctx.fillStyle = 'rgba(255,60,60,0.35)';
-      for (const l of spr.lights) ctx.fillRect(dx + (l[0] - 2) * k, dy + (l[1] - 2) * k, (l[2] + 4) * k, (l[3] + 4) * k);
+      for (const l of spr.lights) ctx.fillRect(dx + (l[0] - 4) * k, dy + (l[1] - 4) * k, (l[2] + 8) * k, (l[3] + 8) * k);
       ctx.fillStyle = '#ffb0b0';
-      for (const l of spr.lights) ctx.fillRect(dx + (l[0] + 1) * k, dy + (l[1] + 1) * k, (l[2] - 2) * k, (l[3] - 2) * k);
+      for (const l of spr.lights) ctx.fillRect(dx + (l[0] + 2) * k, dy + (l[1] + 2) * k, (l[2] - 4) * k, (l[3] - 4) * k);
     }
     if (car.nitroTime > 0) {
       for (const e of spr.exhaust) {
         const ex = dx + e[0] * k, ey = dy + e[1] * k;
-        const r = (2.5 + Math.random() * 2) * k;
+        const r = (5 + Math.random() * 4) * k;
         ctx.fillStyle = 'rgba(255,120,0,0.8)';
         ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fff3a0';
@@ -878,30 +908,56 @@ class Race {
     ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   }
 
+  // Rivales detrás de la cámara: x en pantalla y cercanía (0 = lejos, 1 = pegado), de lejos a cerca
+  rearLights() {
+    const p = this.player, range = C.SEGMENT_LENGTH * 60;
+    return this.cars.filter(c => c !== p)
+      .map(c => ({ x: C.W / 2 + Util.limit((c.x - p.x) * 110, -140, 140), near: 1 - (Util.mod(p.z - c.z, this.length) - C.PLAYER_Z) / range }))
+      .filter(l => l.near > 0 && l.near <= 1)
+      .sort((a, b) => a.near - b.near);
+  }
+
+  // Retrovisor: sólo los faros de los rivales, en el borde inferior
+  renderRearLights(ctx) {
+    const dot = (x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+    for (const { x, near } of this.rearLights()) {
+      const r = 1.5 + near * 3.5, gap = 5 + near * 13, y = C.H - 7;
+      ctx.globalAlpha = 0.45 + near * 0.55;
+      for (const lx of [x - gap, x + gap]) {
+        dot(lx, y, r * 2.6, 'rgba(255,190,40,0.3)');
+        dot(lx, y, r * 1.6, 'rgba(255,215,90,0.65)');
+        dot(lx, y, r, '#fffbe0');
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   renderHUD(ctx) {
     const p = this.player;
     if (!p) return;
     const W = C.W, H = C.H, SL = C.SEGMENT_LENGTH;
+
+    this.renderRearLights(ctx);
 
     // Posición y vuelta
     this.panel(ctx, 6, 6, 162, 50);
     this.text(ctx, 'POS', 14, 20, 8, '#ffd23a');
     this.text(ctx, String(p.pos), 14, 48, 24, p.pos === 1 ? '#ffd23a' : '#fff');
     this.text(ctx, '/' + C.RACERS, 40, 48, 8, '#ccc');
-    if (this.linear) {
+    if (this.laps === 1) {
       this.text(ctx, 'RECORRIDO', 70, 20, 8, '#ffd23a');
       const pct = Util.limit(Math.floor(p.travel / this.raceDist * 100), 0, 100);
       this.text(ctx, pct + '%', 86, 46, 16, '#fff');
     } else {
       this.text(ctx, 'VUELTA', 86, 20, 8, '#ffd23a');
-      this.text(ctx, Math.min(C.LAPS, p.lapsDone + 1) + '/' + C.LAPS, 86, 46, 16, '#fff');
+      this.text(ctx, Math.min(this.laps, p.lapsDone + 1) + '/' + this.laps, 86, 46, 16, '#fff');
     }
 
     // Tiempos
     this.panel(ctx, W / 2 - 92, 6, 184, 42);
     const t = p.finished ? p.finishTime : this.time;
     this.text(ctx, Util.formatTime(t), W / 2, 24, 12, '#fff', 'center');
-    if (this.linear) {
+    if (this.laps === 1) {
       const km = Math.max(0, this.raceDist - p.travel) * (250 / 3.6 / C.MAX_SPEED) / 1000;
       this.text(ctx, 'META A ' + km.toFixed(1) + ' KM', W / 2, 40, 8, '#9fe8ff', 'center');
     } else {
@@ -951,10 +1007,14 @@ class Race {
     // Nitro
     this.panel(ctx, W - 122, H - 44, 116, 38);
     this.text(ctx, 'NITRO', W - 114, H - 28, 8, '#ffd23a');
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < C.NITRO_MAX; i++) {
       ctx.fillStyle = i < p.nitros ? '#2ad4ff' : 'rgba(255,255,255,0.15)';
       ctx.fillRect(W - 114 + i * 20, H - 22, 16, 10);
       if (i < p.nitros) { ctx.fillStyle = '#c8f4ff'; ctx.fillRect(W - 112 + i * 20, H - 20, 5, 2); }
+    }
+    if (p.nitros < C.NITRO_MAX) {
+      ctx.fillStyle = '#1a7f99';   // avance de la recarga
+      ctx.fillRect(W - 114 + p.nitros * 20, H - 22, Math.floor(16 * p.nitroCharge), 10);
     }
     if (p.nitroTime > 0) {
       ctx.fillStyle = '#ff9a20';

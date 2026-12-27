@@ -87,12 +87,6 @@ const Sound = {
     this.eng.g.gain.setTargetAtTime(0.045, t, 0.1);
   },
 
-  stopEngine() {
-    if (!this.eng) return;
-    try { this.eng.o.stop(); this.eng.o2.stop(); } catch (e) { /* ya detenido */ }
-    this.eng = null;
-  },
-
   toggleMute() {
     this.muted = !this.muted;
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
